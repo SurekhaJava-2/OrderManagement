@@ -1,0 +1,8 @@
+package com.example.order;
+import org.springframework.http.HttpStatus; import org.springframework.web.bind.annotation.*; import org.springframework.web.client.RestClient; import java.util.List;
+@RestController @RequestMapping("/api/orders") public class OrderController {private final OrderRepository orders;private final RestClient http;public OrderController(OrderRepository orders,RestClient http){this.orders=orders;this.http=http;}
+ public record CreateOrderRequest(Long productId,int quantity){} public record ProductDto(Long id,String name,String description,double price){}
+ @GetMapping public List<CustomerOrder> all(){return orders.findAll();} @GetMapping("/{id}") public CustomerOrder one(@PathVariable Long id){return orders.findById(id).orElseThrow(()->new IllegalArgumentException("Order not found: "+id));}
+ @PostMapping @ResponseStatus(HttpStatus.CREATED) public CustomerOrder create(@RequestBody CreateOrderRequest request){if(request.productId()==null||request.quantity()<=0)throw new IllegalArgumentException("Valid productId and positive quantity are required");ProductDto product=http.get().uri("http://product-service/api/products/{id}",request.productId()).retrieve().body(ProductDto.class);http.post().uri("http://inventory-service/api/inventory/{id}/reserve?quantity={q}",request.productId(),request.quantity()).retrieve().toBodilessEntity();return orders.save(new CustomerOrder(product.id(),request.quantity(),product.price()));}
+ @PutMapping("/{id}/cancel") public CustomerOrder cancel(@PathVariable Long id){CustomerOrder order=one(id);if(!"CONFIRMED".equals(order.getStatus()))throw new IllegalStateException("Only confirmed orders can be cancelled");order.setStatus("CANCELLED");return orders.save(order);}
+}
